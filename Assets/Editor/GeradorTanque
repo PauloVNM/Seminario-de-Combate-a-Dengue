@@ -1,0 +1,97 @@
+using UnityEngine;
+using UnityEditor;
+
+public class GeradorTanque : EditorWindow
+{
+    public GameObject prefabTanque;
+
+    [MenuItem("Ferramentas/Criar Tanque Isolado")]
+    public static void MostrarJanela()
+    {
+        GetWindow<GeradorTanque>("Gerador de Tanque");
+    }
+
+    private void OnGUI()
+    {
+        GUILayout.Label("Configuração do Tanque", EditorStyles.boldLabel);
+        prefabTanque = (GameObject)EditorGUILayout.ObjectField("Prefab do Tanque", prefabTanque, typeof(GameObject), false);
+
+        if (GUILayout.Button("Gerar Tanque"))
+        {
+            if (prefabTanque != null) Gerar();
+            else Debug.LogError("Arraste o prefab do Tanque para o campo antes de gerar!");
+        }
+    }
+
+    private void Gerar()
+    {
+        // 1. Instanciar o Tanque
+        GameObject tanqueInst = (GameObject)PrefabUtility.InstantiatePrefab(prefabTanque);
+        Undo.RegisterCreatedObjectUndo(tanqueInst, "Criar Tanque");
+        tanqueInst.name = "Tanque_Fisico";
+
+        // 2. Física, Layers e Tags
+        GarantirTag("Tanque");
+        tanqueInst.tag = "Tanque";
+        tanqueInst.layer = 2; // Layer 2: Ignore Raycast (cega o jogador até a hora certa)
+
+        Rigidbody rb = tanqueInst.GetComponent<Rigidbody>() ?? tanqueInst.AddComponent<Rigidbody>();
+        rb.mass = 5f;
+        rb.isKinematic = true;
+        rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+
+        MeshCollider col = tanqueInst.GetComponent<MeshCollider>() ?? tanqueInst.AddComponent<MeshCollider>();
+        col.convex = true;
+
+        // 3. Extração de Dados dos Marcadores
+        Transform refAlta = tanqueInst.transform.Find("Agua Alta");
+        Transform refBaixa = tanqueInst.transform.Find("Agua Baixa");
+
+        if (refAlta != null && refBaixa != null)
+        {
+            // Transforma a "Agua Alta" na malha oficial de água do jogo
+            GameObject aguaVisual = refAlta.gameObject;
+            aguaVisual.name = "Agua_Visual";
+            
+            // Lê o dado geométrico da "Agua Baixa"
+            float yBaixo = refBaixa.localPosition.y;
+            
+            // Destrói o marcador "Agua Baixa" para não ir para a build final
+            DestroyImmediate(refBaixa.gameObject);
+
+            // Injeta o dado extraído no script de Escoamento
+            EscoamentoAgua esc = tanqueInst.GetComponent<EscoamentoAgua>() ?? tanqueInst.AddComponent<EscoamentoAgua>();
+            esc.objetoAgua = aguaVisual.transform;
+            esc.nivelYVazio = yBaixo;
+            esc.velocidadeQueda = 0.05f; 
+            esc.esvaziamentoInstantaneo = false;
+        }
+        else
+        {
+            Debug.LogWarning("Marcadores 'Agua Alta' ou 'Agua Baixa' não encontrados. Verifique os nomes no Prefab.");
+        }
+
+        // 4. Injetar Limpeza
+        LimpezaTanque lt = tanqueInst.GetComponent<LimpezaTanque>() ?? tanqueInst.AddComponent<LimpezaTanque>();
+
+        Selection.activeGameObject = tanqueInst;
+        Debug.Log("Tanque gerado! Marcadores lidos e descartados com sucesso.");
+    }
+
+    private void GarantirTag(string t)
+    {
+        SerializedObject tagManager = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+        SerializedProperty tagsProp = tagManager.FindProperty("tags");
+        bool achou = false;
+        for (int i = 0; i < tagsProp.arraySize; i++)
+        {
+            if (tagsProp.GetArrayElementAtIndex(i).stringValue == t) { achou = true; break; }
+        }
+        if (!achou)
+        {
+            tagsProp.InsertArrayElementAtIndex(0);
+            tagsProp.GetArrayElementAtIndex(0).stringValue = t;
+            tagManager.ApplyModifiedProperties();
+        }
+    }
+}

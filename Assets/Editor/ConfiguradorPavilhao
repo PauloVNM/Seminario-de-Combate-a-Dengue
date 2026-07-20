@@ -1,0 +1,104 @@
+using UnityEngine;
+using UnityEditor;
+
+public class ConfiguradorPavilhao
+{
+    // Ajuste estes caminhos se a sua estrutura de pastas no Unity estiver diferente
+    private const string PASTA_RAIZ = "Assets/ExhibitionHall_29";
+    private const string PASTA_TEX = PASTA_RAIZ + "/tex";
+    private const string PASTA_MAT = PASTA_RAIZ + "/Materials";
+
+    [MenuItem("Tools/Configurar Materiais do Pavilhao")]
+    public static void ConfigurarMateriais()
+    {
+        GameObject alvo = Selection.activeGameObject;
+        if (alvo == null)
+        {
+            Debug.LogWarning("Selecione o objeto do pavilhão na cena primeiro.");
+            return;
+        }
+
+        // Garante que a pasta de materiais exista
+        if (!AssetDatabase.IsValidFolder(PASTA_MAT))
+        {
+            AssetDatabase.CreateFolder(PASTA_RAIZ, "Materials");
+        }
+
+        MeshRenderer[] renderers = alvo.GetComponentsInChildren<MeshRenderer>();
+        int modificados = 0;
+
+        foreach (MeshRenderer renderer in renderers)
+        {
+            string nome = renderer.gameObject.name.ToLower();
+            Material mat = null;
+
+            if (nome.Contains("floor")) mat = ObterOuCriarMaterial("Mat_Floor", "corian_floor_crn.jpg");
+            else if (nome.Contains("roof")) mat = ObterOuCriarMaterial("Mat_Roof", "roof.jpg");
+            else if (nome.Contains("corrugatedmetal")) mat = ObterOuCriarMaterial("Mat_Corrugated", "Corrugated_metal.jpg", "Corrugated_metalnormal.jpg");
+            else if (nome.Contains("door")) mat = ObterOuCriarMaterial("Mat_Door", "door.jpg");
+            else if (nome.Contains("backwallsign")) mat = ObterOuCriarMaterial("Mat_BackWallSign", "backwallsign.jpg");
+            else if (nome.Contains("wall")) mat = ObterOuCriarMaterial("Mat_Wall", "wallMG2.jpg");
+            else if (nome.Contains("glass") || nome.Contains("windows")) mat = ObterOuCriarVidro("Mat_Glass");
+            else if (nome.Contains("iron") || nome.Contains("cylinder") || nome.Contains("cross") || nome.Contains("frame")) mat = ObterOuCriarMaterial("Mat_Metal", "grey2.jpg");
+            else if (nome.Contains("lamp") || nome.Contains("light")) mat = ObterOuCriarMaterial("Mat_Lamp", "white.jpg");
+
+            if (mat != null)
+            {
+                renderer.sharedMaterial = mat;
+                modificados++;
+            }
+        }
+
+        Debug.Log($"Concluído. {modificados} MeshRenderers atualizados.");
+    }
+
+    private static Material ObterOuCriarMaterial(string nomeMat, string nomeTex, string nomeNormal = null)
+    {
+        string caminhoMat = $"{PASTA_MAT}/{nomeMat}.mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(caminhoMat);
+
+        if (mat == null)
+        {
+            mat = new Material(Shader.Find("Standard"));
+            
+            Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{PASTA_TEX}/{nomeTex}");
+            if (tex != null) mat.SetTexture("_MainTex", tex);
+
+            if (!string.IsNullOrEmpty(nomeNormal))
+            {
+                Texture2D normalTex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{PASTA_TEX}/{nomeNormal}");
+                if (normalTex != null)
+                {
+                    mat.SetTexture("_BumpMap", normalTex);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+            }
+
+            AssetDatabase.CreateAsset(mat, caminhoMat);
+        }
+        return mat;
+    }
+
+    private static Material ObterOuCriarVidro(string nomeMat)
+    {
+        string caminhoMat = $"{PASTA_MAT}/{nomeMat}.mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(caminhoMat);
+
+        if (mat == null)
+        {
+            mat = new Material(Shader.Find("Standard"));
+            mat.SetFloat("_Mode", 3); // Força o modo Transparent
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.DisableKeyword("_ALPHABLEND_ON");
+            mat.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.renderQueue = 3000;
+            mat.color = new Color(0.8f, 0.9f, 1f, 0.4f); // Azul claro translúcido
+
+            AssetDatabase.CreateAsset(mat, caminhoMat);
+        }
+        return mat;
+    }
+}

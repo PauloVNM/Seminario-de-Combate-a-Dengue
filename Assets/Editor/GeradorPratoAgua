@@ -1,0 +1,64 @@
+using UnityEngine;
+using UnityEditor;
+
+public class GeradorPratoAgua
+{
+    [MenuItem("Ferramentas/Gerar Prato com Agua")]
+    public static void Criar()
+    {
+        // 1. Criar o objeto raiz (Prato)
+        GameObject prato = new GameObject("Prato com agua");
+
+        prato.transform.localPosition = new Vector3(24.393f, 1.006f, -9.991f);
+        prato.transform.localRotation = new Quaternion(-0.7071068f, 0, 0, 0.7071068f);
+        prato.transform.localScale = new Vector3(30f, 30f, 30f);
+
+        MeshFilter meshFilterPrato = prato.AddComponent<MeshFilter>();
+        string meshPratoPath = AssetDatabase.GUIDToAssetPath("bc2cd4f552720cb409675660201732e7");
+        if (!string.IsNullOrEmpty(meshPratoPath))
+            meshFilterPrato.sharedMesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPratoPath);
+
+        MeshRenderer meshRendererPrato = prato.AddComponent<MeshRenderer>();
+        string matPratoPath = AssetDatabase.GUIDToAssetPath("ea929b2ae6f3e90629bedb4c50bc4dc8");
+        if (!string.IsNullOrEmpty(matPratoPath))
+            meshRendererPrato.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(matPratoPath);
+
+        TratarPrato scriptTratar = prato.AddComponent<TratarPrato>();
+
+        // 2. Criar o objeto filho (Agua)
+        GameObject agua = new GameObject("Agua");
+        Undo.SetTransformParent(agua.transform, prato.transform, "Parent Agua");
+
+        agua.transform.localPosition = new Vector3(0, 0, 0.00053333055f);
+        agua.transform.localRotation = Quaternion.identity; 
+        agua.transform.localScale = new Vector3(0.018333334f, 0.018333333f, 0.0003333333f);
+
+        // 3. Forçar o Mesh da Esfera (Corrigido)
+        MeshFilter meshFilterAgua = agua.AddComponent<MeshFilter>();
+        GameObject tempSphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        meshFilterAgua.sharedMesh = tempSphere.GetComponent<MeshFilter>().sharedMesh;
+        GameObject.DestroyImmediate(tempSphere);
+
+        MeshRenderer meshRendererAgua = agua.AddComponent<MeshRenderer>();
+        string matAguaPath = AssetDatabase.GUIDToAssetPath("7d8ac4c1188929e5e84f88c20334403e");
+        if (!string.IsNullOrEmpty(matAguaPath))
+            meshRendererAgua.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(matAguaPath);
+
+        SphereCollider colliderAgua = agua.AddComponent<SphereCollider>();
+        colliderAgua.radius = 0.5f;
+        colliderAgua.isTrigger = false; 
+
+        // 4. Configurar as referências no script TratarPrato
+        scriptTratar.objetoConteudo = agua.transform;
+        
+        string matAreiaPath = AssetDatabase.GUIDToAssetPath("2818c738906c1c23c81acc8d3aa9e4be"); 
+        if (!string.IsNullOrEmpty(matAreiaPath))
+        {
+            scriptTratar.materialAreia = AssetDatabase.LoadAssetAtPath<Material>(matAreiaPath);
+        }
+
+        // 5. Finalizar
+        Undo.RegisterCreatedObjectUndo(prato, "Gerar Prato Automatizado");
+        Selection.activeGameObject = prato;
+    }
+}

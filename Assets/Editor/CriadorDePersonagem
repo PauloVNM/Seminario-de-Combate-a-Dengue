@@ -1,0 +1,113 @@
+using UnityEngine;
+using UnityEditor;
+
+public class GeradorPersonagemCompleto
+{
+    [MenuItem("Ferramentas/Gerar Personagem Completo (Com Ferramentas)")]
+    public static void Criar()
+    {
+        // 1. Criar o Player Base (Raiz)
+        GameObject playerBase = new GameObject("Player Base");
+        playerBase.transform.localPosition = new Vector3(0, 1f, 0);
+        playerBase.transform.localRotation = Quaternion.identity;
+
+        CapsuleCollider col = playerBase.AddComponent<CapsuleCollider>();
+        col.radius = 0.3f;
+        col.height = 1.7f;
+        col.center = Vector3.zero;
+
+        Rigidbody rbBase = playerBase.AddComponent<Rigidbody>();
+        rbBase.mass = 1f;
+        rbBase.drag = 0f;
+        rbBase.angularDrag = 0.05f;
+        rbBase.useGravity = true;
+        rbBase.isKinematic = false;
+
+        MovimentoPersonagem scriptMovimento = playerBase.AddComponent<MovimentoPersonagem>();
+        scriptMovimento.velocidade = 5f;
+
+        InteracaoPersonagem scriptInteracao = playerBase.AddComponent<InteracaoPersonagem>();
+        scriptInteracao.distanciaInteracao = 3f;
+        scriptInteracao.velocidadeRotacao = 700f;
+
+        // 2. Criar a Câmera (Filha do Player)
+        GameObject mainCamera = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+        mainCamera.tag = "MainCamera";
+        Undo.SetTransformParent(mainCamera.transform, playerBase.transform, "Parent Camera");
+        
+        mainCamera.transform.localPosition = new Vector3(0, 0.7f, 0);
+        mainCamera.transform.localRotation = Quaternion.identity;
+
+        ControleCamera scriptControleCam = mainCamera.AddComponent<ControleCamera>();
+        scriptControleCam.sensibilidade = 5f;
+        scriptControleCam.corpoPersonagem = playerBase.transform;
+
+        // 3. Criar Ponto de Segurar (Filho da Câmera)
+        GameObject pontoSegurar = new GameObject("PontoDeSegurar");
+        Undo.SetTransformParent(pontoSegurar.transform, mainCamera.transform, "Parent PontoSegurar");
+        pontoSegurar.transform.localPosition = new Vector3(0, 0, 1.5f);
+        pontoSegurar.transform.localRotation = Quaternion.identity;
+
+        // 4. Criar a Escova (Inativa, Filha da Câmera)
+        GameObject escova = new GameObject("Escova");
+        escova.SetActive(false); // Definido como inativo no YAML
+        Undo.SetTransformParent(escova.transform, mainCamera.transform, "Parent Escova");
+        
+        escova.transform.localPosition = new Vector3(0.095f, -0.205f, 0.71f);
+        escova.transform.localRotation = new Quaternion(-0.2733132f, 0.5946451f, -0.64534354f, -0.39399096f);
+        escova.transform.localScale = new Vector3(20f, 20f, 20f);
+
+        AssociarMeshEMaterial(escova, "8071a3a5072188247a77a40975d654f5", "8ee7bed460d8ef848b464fbb8a51773b");
+
+        // 5. Criar a Pá (Ativa, Filha da Câmera)
+        GameObject pa = new GameObject("Pá");
+        Undo.SetTransformParent(pa.transform, mainCamera.transform, "Parent Pa");
+        
+        pa.transform.localPosition = new Vector3(0.259f, -0.236f, 0.584f);
+        pa.transform.localRotation = new Quaternion(-0.4455689f, -0.6591401f, -0.43145758f, 0.42526108f);
+        pa.transform.localScale = new Vector3(25f, 25f, 25f);
+
+        AssociarMeshEMaterial(pa, "de55017f777f3e94a95ef558a3fb15c3", "19dc90943a6fa8c48b18e97a89c11db7");
+
+        Rigidbody rbPa = pa.AddComponent<Rigidbody>();
+        rbPa.mass = 1f;
+        rbPa.angularDrag = 0.05f;
+        rbPa.useGravity = true;
+        rbPa.isKinematic = true; // Necessário para detecção de trigger sem ser afetado por física
+
+        SphereCollider colPa = pa.AddComponent<SphereCollider>();
+        colPa.isTrigger = true;
+        colPa.radius = 0.001f;
+        colPa.center = new Vector3(0.009f, 0.0005f, 0);
+
+        pa.AddComponent<InteracaoPa>();
+
+        // 6. Finalizar as Amarrações Restantes
+        scriptInteracao.cameraJogador = mainCamera.GetComponent<Camera>();
+        scriptInteracao.pontoDeSegurar = pontoSegurar.transform;
+
+        // Finaliza o processo garantindo o Ctrl+Z
+        Undo.RegisterCreatedObjectUndo(playerBase, "Gerar Player Completo");
+        Selection.activeGameObject = playerBase;
+
+        Debug.Log("Estrutura do Player Base gerada com sucesso!");
+    }
+
+    // Função auxiliar para manter o código limpo ao buscar GUIDs do AssetDatabase
+    private static void AssociarMeshEMaterial(GameObject obj, string meshGUID, string matGUID)
+    {
+        MeshFilter filter = obj.AddComponent<MeshFilter>();
+        string meshPath = AssetDatabase.GUIDToAssetPath(meshGUID);
+        if (!string.IsNullOrEmpty(meshPath))
+            filter.sharedMesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+        else
+            Debug.LogWarning($"Mesh {meshGUID} não encontrado para o objeto {obj.name}.");
+
+        MeshRenderer renderer = obj.AddComponent<MeshRenderer>();
+        string matPath = AssetDatabase.GUIDToAssetPath(matGUID);
+        if (!string.IsNullOrEmpty(matPath))
+            renderer.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        else
+            Debug.LogWarning($"Material {matGUID} não encontrado para o objeto {obj.name}.");
+    }
+}

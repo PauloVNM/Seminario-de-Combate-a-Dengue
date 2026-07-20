@@ -1,0 +1,87 @@
+using UnityEngine;
+using UnityEditor;
+
+public class CriadorDePneu : EditorWindow
+{
+    [MenuItem("Ferramentas/Criar Pneu Exato (Mesh + Fisico)")]
+    public static void Criar()
+    {
+        // 1. Root do Pneu
+        GameObject pneuRoot = new GameObject("Pneu");
+        
+        // Escala e rotação base do seu modelo importado (60x)
+        pneuRoot.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+        pneuRoot.transform.localScale = new Vector3(60f, 60f, 60f);
+
+        // 2. Configurar Física
+        Rigidbody rb = pneuRoot.AddComponent<Rigidbody>();
+        rb.mass = 5f;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+
+        // 3. Injetar Visual (Lendo os GUIDs exatos do seu projeto)
+        MeshFilter mf = pneuRoot.AddComponent<MeshFilter>();
+        MeshRenderer mr = pneuRoot.AddComponent<MeshRenderer>();
+
+        string meshPath = AssetDatabase.GUIDToAssetPath("9bf64da04044c132c99eb91fd974f409");
+        string matPath = AssetDatabase.GUIDToAssetPath("2a7945bb9e8654a35b2e9bf94108444b");
+
+        if (!string.IsNullOrEmpty(meshPath)) mf.sharedMesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+        else Debug.LogWarning("Malha não encontrada. O GUID mudou?");
+
+        if (!string.IsNullOrEmpty(matPath)) mr.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        else Debug.LogWarning("Material não encontrado. O GUID mudou?");
+
+        // 4. Container da Física (Com a compensação de escala 1/60 para os cálculos internos)
+        GameObject containerColisores = new GameObject("Colisores_Internos");
+        containerColisores.transform.SetParent(pneuRoot.transform, false);
+        containerColisores.transform.localScale = new Vector3(0.01666667f, 0.01666667f, 0.01666667f);
+
+        // 5. Parâmetros Extraídos do seu YAML
+        int segmentos = 12;
+        float raio = 0.5f;
+
+        // Geração do Anel com Perfil em "U" (Exatamente como você calibrou)
+        for (int i = 0; i < segmentos; i++)
+        {
+            float angulo = i * (360f / segmentos);
+            float rad = angulo * Mathf.Deg2Rad;
+
+            // --- NÓ DO SEGMENTO ---
+            GameObject segmentoRoot = new GameObject($"Segmento_{i}");
+            segmentoRoot.transform.SetParent(containerColisores.transform, false);
+            
+            segmentoRoot.transform.localPosition = new Vector3(Mathf.Cos(rad) * raio, Mathf.Sin(rad) * raio, 0);
+            segmentoRoot.transform.localRotation = Quaternion.Euler(0, 0, angulo);
+            segmentoRoot.transform.localScale = new Vector3(0.5f, 1f, 1f); // Escala local do seu YAML
+
+            // --- A: BANDA DE ROLAGEM ---
+            GameObject banda = new GameObject("Banda_Rolagem");
+            banda.transform.SetParent(segmentoRoot.transform, false);
+            banda.transform.localPosition = Vector3.zero;
+            
+            BoxCollider boxBanda = banda.AddComponent<BoxCollider>();
+            boxBanda.size = new Vector3(0.1f, 0.3141593f, 0.4f);
+
+            // --- B: BORDA ESQUERDA ---
+            GameObject bordaEsq = new GameObject("Borda_Esquerda");
+            bordaEsq.transform.SetParent(segmentoRoot.transform, false);
+            bordaEsq.transform.localPosition = new Vector3(-0.125f, 0, -0.175f);
+            
+            BoxCollider boxEsq = bordaEsq.AddComponent<BoxCollider>();
+            boxEsq.size = new Vector3(0.15f, 0.3141593f, 0.05f);
+
+            // --- C: BORDA DIREITA ---
+            GameObject bordaDir = new GameObject("Borda_Direita");
+            bordaDir.transform.SetParent(segmentoRoot.transform, false);
+            bordaDir.transform.localPosition = new Vector3(-0.125f, 0, 0.175f);
+            
+            BoxCollider boxDir = bordaDir.AddComponent<BoxCollider>();
+            boxDir.size = new Vector3(0.15f, 0.3141593f, 0.05f);
+        }
+
+        // Finaliza e seleciona o objeto
+        Undo.RegisterCreatedObjectUndo(pneuRoot, "Criar Pneu Automatizado Completo");
+        Selection.activeGameObject = pneuRoot;
+    }
+}

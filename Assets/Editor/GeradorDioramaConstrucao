@@ -1,0 +1,137 @@
+using UnityEngine;
+using UnityEditor;
+using TMPro;
+
+public class GeradorDioramaConstrucao
+{
+    [MenuItem("Ferramentas/Gerar Diorama Construcao")]
+    public static void Gerar()
+    {
+        GameObject raiz = Selection.activeGameObject;
+
+        if (raiz == null || (!raiz.name.Contains("Contru") && !raiz.name.Contains("Constru")))
+        {
+            Debug.LogError("Erro: Selecione o objeto raiz do Diorama de Construção na aba Hierarchy antes de clicar.");
+            return;
+        }
+
+        Undo.RegisterFullObjectHierarchyUndo(raiz, "Geracao Automatica Diorama Construcao");
+
+        // 1. Criar Tags necessárias
+        GarantirTags("Tanque", "Balde", "Pneu");
+
+        // 2. Localizar todos os objetos pelo YAML
+        Transform tTanque = raiz.transform.Find("Tanque");
+        Transform tBalde = raiz.transform.Find("Balde");
+        Transform tPneu = raiz.transform.Find("Pneu");
+        Transform tAbrigo = raiz.transform.Find("Abrigo");
+        Transform tSuportePneu = raiz.transform.Find("SupoteDePneu/PneuPosicao"); // Hierarquia do seu YAML
+        Transform tTexto = raiz.transform.Find("Quadro/Canvas_Instrucao/Texto_TMP");
+
+        // 3. Adicionar o Cérebro
+        ControladorSeminarioConstrucao ctrl = raiz.GetComponent<ControladorSeminarioConstrucao>();
+        if (ctrl == null) ctrl = raiz.AddComponent<ControladorSeminarioConstrucao>();
+        
+        if (tTexto != null) ctrl.textoQuadro = tTexto.GetComponent<TextMeshProUGUI>();
+
+        // 4. Configurar TANQUE e suas Águas
+        if (tTanque != null)
+        {
+            tTanque.tag = "Tanque";
+            ConfigurarFisica(tTanque.gameObject, 5f);
+            ctrl.tanqueFisico = tTanque.gameObject;
+
+            LimpezaTanque lt = tTanque.gameObject.GetComponent<LimpezaTanque>() ?? tTanque.gameObject.AddComponent<LimpezaTanque>();
+            lt.controlador = ctrl;
+
+            EscoamentoAgua esc = tTanque.gameObject.GetComponent<EscoamentoAgua>() ?? tTanque.gameObject.AddComponent<EscoamentoAgua>();
+            esc.objetoAgua = tTanque.Find("Agua Alta"); // No Tanque, a "Agua Alta" é a malha que desce
+            esc.refAguaBaixa = tTanque.Find("Agua Baixa");
+        }
+
+        // 5. Configurar BALDE e suas Águas
+        if (tBalde != null)
+        {
+            tBalde.tag = "Balde";
+            ConfigurarFisica(tBalde.gameObject, 2f);
+            ctrl.baldeFisico = tBalde.gameObject;
+
+            EscoamentoAgua esc = tBalde.gameObject.GetComponent<EscoamentoAgua>() ?? tBalde.gameObject.AddComponent<EscoamentoAgua>();
+            esc.objetoAgua = tBalde.Find("Agua");
+            esc.refAguaAlta = tBalde.Find("Agua Alta");
+            esc.refAguaBaixa = tBalde.Find("Agua Baixa");
+        }
+
+        // 6. Configurar PNEU e suas Águas
+        if (tPneu != null)
+        {
+            tPneu.tag = "Pneu";
+            ConfigurarFisica(tPneu.gameObject, 3f);
+            ctrl.pneuFisico = tPneu.gameObject;
+
+            EscoamentoAgua esc = tPneu.gameObject.GetComponent<EscoamentoAgua>() ?? tPneu.gameObject.AddComponent<EscoamentoAgua>();
+            esc.objetoAgua = tPneu.Find("Agua");
+            esc.esvaziamentoInstantaneo = true; // Mecânica definida para o Pneu
+        }
+
+        // 7. Configurar ZONAS (Gatilhos)
+        if (tAbrigo != null)
+        {
+            // O Abrigo recebe tanto o Tanque quanto o Balde, então adicionamos dois scripts nele
+            ZonaArmazenamento[] zonas = tAbrigo.GetComponents<ZonaArmazenamento>();
+            foreach (var z in zonas) Object.DestroyImmediate(z); // Limpa para evitar duplicatas
+
+            ZonaArmazenamento zTanque = tAbrigo.gameObject.AddComponent<ZonaArmazenamento>();
+            zTanque.tagEsperada = "Tanque";
+            zTanque.encaixeExato = false;
+            zTanque.controlador = ctrl;
+
+            ZonaArmazenamento zBalde = tAbrigo.gameObject.AddComponent<ZonaArmazenamento>();
+            zBalde.tagEsperada = "Balde";
+            zBalde.encaixeExato = false;
+            zBalde.controlador = ctrl;
+        }
+
+        if (tSuportePneu != null)
+        {
+            ZonaArmazenamento zPneu = tSuportePneu.gameObject.GetComponent<ZonaArmazenamento>() ?? tSuportePneu.gameObject.AddComponent<ZonaArmazenamento>();
+            zPneu.tagEsperada = "Pneu";
+            zPneu.encaixeExato = true; // O Pneu trava na posição perfeita
+            zPneu.controlador = ctrl;
+        }
+
+        Debug.Log("Diorama Construção gerado! Físicas travadas e todos os fios conectados automaticamente.");
+    }
+
+    private static void ConfigurarFisica(GameObject obj, float massa)
+    {
+        Rigidbody rb = obj.GetComponent<Rigidbody>() ?? obj.AddComponent<Rigidbody>();
+        rb.mass = massa;
+        rb.isKinematic = true; // O Controlador que vai liberar na hora certa
+        rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+
+        MeshCollider col = obj.GetComponent<MeshCollider>() ?? obj.AddComponent<MeshCollider>();
+        col.convex = true;
+    }
+
+    private static void GarantirTags(params string[] tags)
+    {
+        SerializedObject tagManager = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+        SerializedProperty tagsProp = tagManager.FindProperty("tags");
+
+        foreach (string t in tags)
+        {
+            bool achou = false;
+            for (int i = 0; i < tagsProp.arraySize; i++)
+            {
+                if (tagsProp.GetArrayElementAtIndex(i).stringValue == t) { achou = true; break; }
+            }
+            if (!achou)
+            {
+                tagsProp.InsertArrayElementAtIndex(0);
+                tagsProp.GetArrayElementAtIndex(0).stringValue = t;
+            }
+        }
+        tagManager.ApplyModifiedProperties();
+    }
+}
